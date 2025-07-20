@@ -15,3 +15,7 @@ To flash:
 ```
 west flash --runner openocd
 ```
+
+Notes:
+* Final devicetree is located at `./build/zephyr/zephyr.dts`
+* Pin control definitions are located at `<zephyr>/modules/hal/stm32/dts/st/f4/stm32f469nihx-pinctrl.dtsi`

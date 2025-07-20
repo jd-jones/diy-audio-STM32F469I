@@ -1,0 +1,63 @@
+/*
+ * Copyright (c) 2025 Titouan Christophe
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/ {
+	aliases {
+		i2s-tx = &sai1_a;
+	};
+
+    clocks {
+        plli2s: plli2s {
+            #clock-cells = <0>;
+			// compatible = "st,stm32f411-plli2s-clock";
+			compatible = "st,stm32f4-plli2s-clock";
+            // div-q = <7>;		// TODO: REQUIRED
+            div-r = <7>;    // Required but unused
+            mul-n = <79>;
+            // div-m = <0>;    // Required but unused; keep at reset value (0)
+            clocks = <&clk_hse>;
+            status = "okay";
+        };
+    };
+
+    soc {
+        sai1_a: sai1@40015800 {
+            compatible = "st,stm32-sai";
+            #address-cells = <1>;
+            #size-cells = <0>;
+            reg = <0x40015800 0x20>;
+            clocks = <&rcc STM32_CLOCK_BUS_APB2 0x00400000>,
+                     <&rcc STM32_SRC_PLLI2S_Q SAI1A_SEL(1)>;
+            pinctrl-0 = <&sai1_sd_a_pc1
+                         &sai1_mclk_a_pe2
+                         &sai1_fs_a_pe4
+                         &sai1_sck_a_pe5>;
+            pinctrl-names = "default";
+            // FIXME: double buffering
+            dmas = <&dma2 0 1 STM32_DMA_PERIPH_TX STM32_DMA_FIFO_FULL>;
+            dma-names = "tx";
+            status = "okay";
+        }; 
+
+        sai1_b: sai1@40015820 {
+            compatible = "st,stm32-sai";
+            #address-cells = <1>;
+            #size-cells = <0>;
+            reg = <0x40015820 0x20>;
+            clocks = <&rcc STM32_CLOCK_BUS_APB2 0x00400000>,
+                     <&rcc STM32_SRC_PLLI2S_Q SAI1B_SEL(1)>;
+            pinctrl-0 = <&sai1_sd_b_pe3
+                         &sai1_mclk_b_pf7
+                         &sai1_fs_b_pf9
+                         &sai1_sck_b_pf8>;
+            pinctrl-names = "default";
+            // FIXME: double buffering
+            dmas = <&dma2 1 4 STM32_DMA_PERIPH_RX STM32_DMA_FIFO_FULL>;
+            dma-names = "rx";
+            status = "disabled";
+        };
+    };
+
+};
