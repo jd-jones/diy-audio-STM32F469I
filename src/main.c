@@ -40,8 +40,8 @@ static void fill_buf(int16_t *tx_block, int att)
 	}
 }
 
-#define NUM_BLOCKS 20
-#define BLOCK_SIZE (2 * sizeof(data))
+#define NUM_BLOCKS 20                   // (because we want to transmit 20 periods)
+#define BLOCK_SIZE (2 * sizeof(data))   // (because we transmit interleaved stereo)
 
 #ifdef CONFIG_NOCACHE_MEMORY
 	#define MEM_SLAB_CACHE_ATTR __nocache
@@ -49,6 +49,10 @@ static void fill_buf(int16_t *tx_block, int att)
 	#define MEM_SLAB_CACHE_ATTR
 #endif /* CONFIG_NOCACHE_MEMORY */
 
+/* Define a memory slab with NUM_BLOCKS (20) blocks,
+ * that are each BLOCK_SIZE (2 * sizeof(uint16_t) = 4) bytes long,
+ * which is aligned to a 32-byte boundary (TODO: ?? why 32 bytes instead of 4 bytes ??)
+ */
 static char MEM_SLAB_CACHE_ATTR __aligned(WB_UP(32))
 	_k_mem_slab_buf_tx_0_mem_slab[(NUM_BLOCKS) * WB_UP(BLOCK_SIZE)];
 
@@ -56,8 +60,25 @@ static STRUCT_SECTION_ITERABLE(k_mem_slab, tx_0_mem_slab) =
 	Z_MEM_SLAB_INITIALIZER(tx_0_mem_slab, _k_mem_slab_buf_tx_0_mem_slab,
 				WB_UP(BLOCK_SIZE), NUM_BLOCKS);
 
+/*============================================================================*
+ * Transmit 20 consequctive copies of a 64-sample sinusoid using I2S.
+ *
+ * The I2S stream is configured to match CD digital audio format: 
+ *   - 16-bit resolution
+ *   - 44.1 kHz sample rate
+ *   - stereo audio
+ * The stream is configured in transmit mode, as master.
+ *
+ * The sinusoid is transmitted with 0 degree phase shift in the left channel,
+ * and with 90 degree phase shift in the right channel. Each period of the
+ * signal is attenuated by 2^0 (1), 2^1 (2), and 2^2 (4). Then the attenuation
+ * sequence restarts back at 1.
+ *============================================================================*/
 int main(void)
 {
+    // tx_block is an array of 20 blocks.
+    // Each element of tx_block points to an array of int16_t with length 64 * 2.
+    // (This means we have 2 channels / block * 64 samples / channel * 2 bytes / sample = 256 bytes / block)
 	void *tx_block[NUM_BLOCKS];
 	struct i2s_config i2s_cfg;
 	int ret;
@@ -68,7 +89,15 @@ int main(void)
 		printf("I2S device not ready\n");
 		return -ENODEV;
 	}
-	/* Configure I2S stream */
+
+	/* == Configure I2S stream ============================================= */
+    /* The stream is configured to match CD digital audio format: 
+     *   16-bit resolution
+     *   44.1 kHz sample rate
+     *   stereo audio
+     *
+     * The I2S stream is configured in transmit mode, as master.
+     */
 	i2s_cfg.word_size = 16U;
 	i2s_cfg.channels = 2U;
 	i2s_cfg.format = I2S_FMT_DATA_FORMAT_I2S;
@@ -77,14 +106,16 @@ int main(void)
 	i2s_cfg.timeout = 2000;
 	/* Configure the Transmit port as Master */
 	i2s_cfg.options = I2S_OPT_FRAME_CLK_MASTER
-			| I2S_OPT_BIT_CLK_MASTER;
+	        | I2S_OPT_BIT_CLK_MASTER;
 	i2s_cfg.mem_slab = &tx_0_mem_slab;
 	ret = i2s_configure(dev_i2s, I2S_DIR_TX, &i2s_cfg);
 	if (ret < 0) {
 		printf("Failed to configure I2S stream\n");
 		return ret;
 	}
+	/* == Configure I2S stream ============================================= */
 
+    /* == Allocate memory for transmitted data ============================= */
 	/* Prepare all TX blocks */
 	for (tx_idx = 0; tx_idx < NUM_BLOCKS; tx_idx++) {
 		ret = k_mem_slab_alloc(&tx_0_mem_slab, &tx_block[tx_idx],
@@ -95,7 +126,9 @@ int main(void)
 		}
 		fill_buf((uint16_t *)tx_block[tx_idx], tx_idx % 3);
 	}
+    /* == Allocate memory for transmitted data ============================= */
 
+    /* == Transmit data ===================================================== */
 	tx_idx = 0;
 	/* Send first block */
 	ret = i2s_write(dev_i2s, tx_block[tx_idx++], BLOCK_SIZE);
@@ -123,6 +156,8 @@ int main(void)
 		printf("Could not trigger I2S tx\n");
 		return ret;
 	}
+    /* == Transmit data ===================================================== */
+
 	printf("All I2S blocks written\n");
 	return 0;
 }
